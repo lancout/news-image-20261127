@@ -1,40 +1,39 @@
-// Entry for the make.fun bounty "Sum up 27 November's world news in one image"
-// (news-image-20261127). Node 22, standard library only.
+// Entry program for the news-image-20261127 bounty.
 //
-// The entry image is entry.png beside this file: an editorial poster that names
-// Friday 27 November 2026 and sums up that day's world news in five vignettes.
-// The program copies it to the output directory as entry.png.
-//
-// In the grader's container the output directory is /output. Locally, set
-// MAKEFUN_OUTPUT_DIR to stand in for it:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// The finished poster ships inside this repository as entry.png.
+// This program's single job is to place that image where the harness
+// expects it: <output-dir>/entry.png. The harness runs the program
+// twice and requires identical bytes both times, so the copy must be
+// a plain, deterministic file copy with no timestamps, no network
+// access, and no randomness involved.
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-// The gate takes a whole PNG or JPEG of at most 1 MiB; check the shipped file
-// before copying so a bad image fails loudly here instead of at the gate.
-const MAX_BYTES = 1024 * 1024;
-const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+// Resolve the repository root from this file's own location so the
+// source image is found no matter which working directory the
+// harness launches the program from.
+const repoRoot = dirname(fileURLToPath(import.meta.url));
+const sourceImage = join(repoRoot, "entry.png");
 
-const source = new URL('./entry.png', import.meta.url);
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+// The harness may point us at a custom output directory through the
+// environment; fall back to the conventional /output location. An
+// empty or whitespace-only value counts as unset, otherwise the
+// destination would silently become a relative path.
+const envOutputDir = process.env.MAKEFUN_OUTPUT_DIR?.trim();
+const outputDir = envOutputDir ? envOutputDir : "/output";
+const destination = join(outputDir, "entry.png");
 
-if (!existsSync(source)) {
-  throw new Error('entry.png is missing beside main.ts');
+if (!existsSync(sourceImage)) {
+  console.error(
+    `cannot write entry image: source poster is missing at ${sourceImage}`,
+  );
+  process.exit(1);
 }
 
-const { size } = statSync(source);
-if (size > MAX_BYTES) {
-  throw new Error(`entry.png is ${size} bytes, over the 1 MiB limit`);
-}
+mkdirSync(outputDir, { recursive: true });
+copyFileSync(sourceImage, destination);
 
-const head = readFileSync(source).subarray(0, PNG_MAGIC.length);
-const isPng = PNG_MAGIC.every((byte, i) => head[i] === byte);
-const isJpeg = head[0] === 0xff && head[1] === 0xd8;
-if (!isPng && !isJpeg) {
-  throw new Error('entry.png is neither a PNG nor a JPEG');
-}
-
-mkdirSync(outDir, { recursive: true });
-copyFileSync(source, join(outDir, 'entry.png'));
+const written = statSync(destination);
+console.log(`wrote ${destination} (${written.size} bytes)`);
